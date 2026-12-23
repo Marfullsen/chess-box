@@ -13,7 +13,7 @@ A sliding-lid box with a slotted divider grid model using Three.js
 </div>
 
 > [!NOTE]
-> Try it now!: [https://marfullsen.github.io/next-move/](https://marfullsen.github.io/chess-box/)
+> Try it now!: <https://marfullsen.github.io/chess-box/>
 
 ## About
 
