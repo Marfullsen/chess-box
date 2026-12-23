@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess set boxes: open, lift, play</title>
+<style>
+:root{--bg:#e6ebee;--panel:#f6f8f9;--ink:#1b252b;--muted:#566670;--line:#c3ced5;--accent:#2b6f91;--on-accent:#ffffff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13181b;--panel:#1b2226;--ink:#e5ecef;--muted:#9aaab4;--line:#33404a;--accent:#7ec1df;--on-accent:#10181c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#13181b;--panel:#1b2226;--ink:#e5ecef;--muted:#9aaab4;--line:#33404a;--accent:#7ec1df;--on-accent:#10181c;color-scheme:dark}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.45 "Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+#stage{flex:1;min-height:0;position:relative}
+#stage canvas{display:block;width:100%;height:100%}
+#hint{position:absolute;left:14px;top:12px;margin:0;font-size:13px;color:var(--muted);pointer-events:none}
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px 14px;display:grid;gap:10px}
+#panel h1{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em}
+#panel p{margin:2px 0 0;font-size:13px;color:var(--muted);max-width:62ch}
+.row{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.seq{flex:1 1 220px;display:grid;gap:4px}
+.seq label{display:flex;justify-content:space-between;font-size:14px;gap:8px}
+.seq output{color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:28px;margin:0}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 18px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (min-width:760px){#panel{grid-template-columns:1fr minmax(380px,560px);align-items:center;column-gap:32px}}
+</style>
+</head>
+<body>
+<div id="stage"><p id="hint">Drag to rotate. Scroll or pinch to zoom.</p></div>
+<section id="panel">
+  <div>
+    <h1>Open, lift, play</h1>
+    <p>Each box is closed on top and opens from the bottom. Slide the bottom lid out and the pieces drop onto the 18 in board. Lift the box away and they are ready to play.</p>
+  </div>
+  <div class="row">
+    <div class="seq">
+      <label for="prog"><span>Sequence</span><output id="stageOut">Boxes closed</output></label>
+      <input id="prog" type="range" min="0" max="100" step="0.5" value="0">
+    </div>
+    <button id="go" type="button">Open and lift</button>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+  const host=document.getElementById('stage');
+  if(!window.THREE||!THREE.OrbitControls){host.textContent='Could not load the 3D library.';return;}
+
+  // Inches. Box outer 4.875 x 17.625 x 5. Board: 18 in playing area, 2.25 in squares, 0.5 in border.
+  const W=17.625, D=4.875, H=5, T=0.25, IW=17.125, ID=4.375, CELL=2, TN=0.125, DH=4;
+  const BASE=0.06, SQ=2.25, ZC=6.75, LIFT=7, SLIDE=17.2;
+
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(34,1,0.1,300);
+  camera.position.set(26,22,30);
+  const controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.target.set(3,2.5,0);
+  controls.enableDamping=true;
+  controls.minDistance=14;
+  controls.maxDistance=140;
+  controls.maxPolarAngle=Math.PI/2.02;
+
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8d949a,0.8));
+  const sun=new THREE.DirectionalLight(0xffffff,0.85);
+  sun.position.set(10,34,16);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:100});
+  sun.shadow.bias=-0.0005;
+  scene.add(sun);
+
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.ShadowMaterial({opacity:0.2}));
+  ground.rotation.x=-Math.PI/2; ground.position.y=-0.01; ground.receiveShadow=true;
+  scene.add(ground);
+
+  const mat=function(c,r){return new THREE.MeshStandardMaterial({color:c,roughness:r==null?0.85:r});};
+  const card=mat(0xc79c63), cardLt=mat(0xddbc8a), lidMat=mat(0xd3aa70), tabMat=mat(0xa87b46);
+
+  // Board: vinyl mat, 8 x 8 squares drawn on a canvas. a1 is dark; white side is +z.
+  (function(){
+    const s=1024, c=document.createElement('canvas'); c.width=c.height=s;
+    const x=c.getContext('2d'), b=s*0.5/19, q=(s-2*b)/8;
+    x.fillStyle='#2f4a3a'; x.fillRect(0,0,s,s);
+    for(let r=0;r<8;r++) for(let f=0;f<8;f++){
+      x.fillStyle=((f+7-r)%2===0)?'#5b8a64':'#ecebd2';
+      x.fillRect(b+f*q,b+r*q,q,q);
+    }
+    const tex=new THREE.CanvasTexture(c); tex.anisotropy=8;
+    const side=mat(0x2f4a3a,0.9), top=new THREE.MeshStandardMaterial({map:tex,roughness:0.8});
+    const bd=new THREE.Mesh(new THREE.BoxGeometry(19,BASE,19),[side,side,top,side,side,side]);
+    bd.position.y=BASE/2; bd.receiveShadow=true; scene.add(bd);
+  })();
+
+  function box(w,h,d,m,x,y,z,parent){
+    const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true;
+    parent.add(o); return o;
+  }
+
+  // Lid with half-circle finger notch
+  const hl=(W-T)/2, hw=ID/2, rr=0.65, sh=new THREE.Shape();
+  sh.moveTo(-hl,-hw); sh.lineTo(hl,-hw); sh.lineTo(hl,-rr);
+  sh.absarc(hl,0,rr,-Math.PI/2,Math.PI/2,true);
+  sh.lineTo(hl,hw); sh.lineTo(-hl,hw); sh.closePath();
+  const lidGeo=new THREE.ExtrudeGeometry(sh,{depth:T,bevelEnabled:false,curveSegments:28});
+  lidGeo.rotateX(-Math.PI/2);
+
+  // One box: closed top, walls, 2 x 8 grid hanging from the top, sliding lid on the bottom, color labels
+  function buildBox(side,labelCol){
+    const g=new THREE.Group(); g.position.set(0,BASE,side*ZC); scene.add(g);
+    function b(w,h,d,m,x,y,z){return box(w,h,d,m,x,y,z,g);}
+    b(W,H-T,T,card,0,(H-T)/2,(D-T)/2);
+    b(W,H-T,T,card,0,(H-T)/2,-(D-T)/2);
+    b(T,H-T,ID,card,-(W-T)/2,(H-T)/2,0);
+    b(T,H-2*T,ID,card,(W-T)/2,H/2,0);          // front wall raised 0.25 so the lid slides out beneath it
+    b(W,T,D,lidMat,0,H-T/2,0);                 // closed top panel
+    b(0.08,0.9,1.6,tabMat,W/2+0.04,0.8,0);     // locking tab
+    box(2.4,0.02,1.4,mat(labelCol,0.7),-4,H+0.01,0,g);   // color label on top
+    for(let i=0;i<3;i++) b(IW,DH,TN,cardLt,0,H-T-DH/2,-2.125+i*(CELL+TN));
+    for(let i=0;i<9;i++) b(TN,DH,ID,cardLt,-8.5+i*(CELL+TN),H-T-DH/2,0);
+    // Bottom lid: rests on the board, pieces stand on it, slides out of the front
+    const lid=new THREE.Mesh(lidGeo,lidMat); lid.position.set(0.125,BASE,side*ZC);
+    lid.castShadow=true; lid.receiveShadow=true; scene.add(lid);
+    box(2.4,0.02,1.4,mat(labelCol,0.7),-4,T+0.01,0,lid);
+    return {g:g,lid:lid};
+  }
+  const boxes=[buildBox(1,0xf4f1ea),buildBox(-1,0x2a2a2e)];
+
+  // Pieces: [height, base radius]
+  const SPEC={P:[1.8,0.6],R:[2.3,0.68],N:[2.7,0.7],B:[3.1,0.7],Q:[3.4,0.78],K:[3.75,0.8]};
+  function makePiece(t,col){
+    const h=SPEC[t][0], r=SPEC[t][1], n=r*0.42;
+    const m=new THREE.MeshStandardMaterial({color:col,roughness:0.45});
+    const g=new THREE.Group();
+    const prof=[[0,0],[r,0],[r,0.05*h],[r*0.8,0.12*h],[n*1.5,0.2*h],[n,0.34*h],[n*0.9,0.6*h],[0,0.6*h]]
+      .map(function(p){return new THREE.Vector2(p[0],p[1]);});
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(prof,28),m));
+    function add(geo,x,y,z){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o;}
+    if(t==='P'){ add(new THREE.SphereGeometry(0.17*h,20,14),0,0.83*h,0); }
+    if(t==='R'){ add(new THREE.CylinderGeometry(r*0.72,r*0.62,0.4*h,24),0,0.8*h,0);
+                 add(new THREE.CylinderGeometry(r*0.8,r*0.8,0.1*h,24),0,0.95*h,0); }
+    if(t==='N'){ const hd=add(new THREE.BoxGeometry(r*0.9,0.42*h,r*1.6),0,0.78*h,0); hd.rotation.x=0.25;
+                 add(new THREE.BoxGeometry(r*0.7,0.16*h,r*0.9),0,0.72*h,r*0.9); }
+    if(t==='B'){ const e=add(new THREE.SphereGeometry(0.16*h,20,14),0,0.7*h,0); e.scale.y=1.45;
+                 add(new THREE.SphereGeometry(0.04*h,12,10),0,0.955*h,0); }
+    if(t==='Q'){ add(new THREE.CylinderGeometry(r*0.8,r*0.5,0.28*h,24),0,0.74*h,0);
+                 add(new THREE.SphereGeometry(0.065*h,14,10),0,0.93*h,0); }
+    if(t==='K'){ add(new THREE.CylinderGeometry(r*0.7,r*0.5,0.26*h,24),0,0.73*h,0);
+                 add(new THREE.BoxGeometry(0.06*h,0.14*h,0.06*h),0,0.93*h,0);
+                 add(new THREE.BoxGeometry(0.14*h,0.045*h,0.05*h),0,0.945*h,0); }
+    g.traverse(function(o){if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    return g;
+  }
+
+  // Each piece has a start spot (in its box cell) and an end spot (center of its board square)
+  const back=['R','N','B','Q','K','B','N','R'], pawns=Array(8).fill('P'), list=[];
+  [[1,0xf1ece0],[-1,0x2a2a2e]].forEach(function(sd){
+    [back,pawns].forEach(function(row,j){
+      row.forEach(function(t,i){
+        const m=makePiece(t,sd[1]);
+        const start=new THREE.Vector3(-7.4375+i*(CELL+TN),BASE,sd[0]*ZC+sd[0]*(j?-1:1)*1.0625);
+        const end=new THREE.Vector3((i-3.5)*SQ,BASE,sd[0]*(3.5-j)*SQ);
+        if(sd[0]>0) m.rotation.y=Math.PI;
+        m.position.copy(start); scene.add(m);
+        list.push({m:m,s:start,e:end});
+      });
+    });
+  });
+
+  // Sequence: 0 to 0.35 bottom lids slide out and pieces drop, 0.35 to 0.75 boxes lift, 0.75 to 1 pieces settle onto squares
+  const ease=function(t){return t*t*(3-2*t);};
+  const seg=function(p,a,b){return Math.min(1,Math.max(0,(p-a)/(b-a)));};
+  const prog=document.getElementById('prog'), out=document.getElementById('stageOut'), go=document.getElementById('go');
+  let p=0, goal=null;
+  function setP(v){
+    p=Math.min(1,Math.max(0,v));
+    const a=ease(seg(p,0,0.35)), b=ease(seg(p,0.35,0.75)), c=ease(seg(p,0.75,1));
+    boxes.forEach(function(bx){ bx.lid.position.x=0.125+a*SLIDE; bx.g.position.y=BASE+b*LIFT; });
+    const edge=-8.5625+a*SLIDE;   // the lid's trailing edge; a piece drops once it passes its cell
+    list.forEach(function(o){
+      o.m.position.lerpVectors(o.s,o.e,c);
+      o.m.position.y=BASE+T*(1-ease(seg(edge,o.s.x,o.s.x+0.4)));
+    });
+    prog.value=p*100;
+    out.textContent=p<0.005?'Boxes closed':p<0.35?'Sliding the bottom lids out':p<0.75?'Lifting the boxes':p<0.995?'Settling onto the squares':'Ready to play';
+    go.textContent=(goal===0||(goal===null&&p>=0.995))?'Put away':'Open and lift';
+  }
+  prog.addEventListener('input',function(){goal=null;setP(prog.value/100);});
+  go.addEventListener('click',function(){
+    goal=(goal===null)?(p>=0.995?0:1):(goal===1?0:1);
+    setP(p);
+  });
+  setP(0);
+
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){ setP(1); } else { setTimeout(function(){ if(goal===null&&p===0){goal=1;setP(p);} },800); }
+
+  let first=true;
+  function fit(){
+    const w=host.clientWidth||1, h=host.clientHeight||1;
+    renderer.setSize(w,h);
+    camera.aspect=w/h; camera.updateProjectionMatrix();
+    if(first){ camera.position.setLength(w/h<1?100:62); first=false; }
+  }
+  if(window.ResizeObserver){ new ResizeObserver(fit).observe(host); }
+  window.addEventListener('resize',fit);
+  fit();
+
+  let last=performance.now();
+  (function loop(now){
+    requestAnimationFrame(loop);
+    const dt=Math.min(0.1,((now||last)-last)/1000); last=now||last;
+    if(goal!==null){
+      const d=goal-p, step=dt*0.2;
+      if(Math.abs(d)<=step){ const g=goal; goal=null; setP(g); } else { setP(p+Math.sign(d)*step); }
+    }
+    controls.update();
+    renderer.render(scene,camera);
+  })(performance.now());
+})();
+</script>
+</body>
+</html>
