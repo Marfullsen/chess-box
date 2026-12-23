@@ -1,7 +1,28 @@
+<div align="center">
+
+<img src="./docs/img/icon.png" alt="icon" height="150">
+
 # Chess Boxes: Open, Lift, Play
 
-A 3D concept for packing a full chess set in two protective boxes, one for the white pieces and one for the black. Each box is closed on top and opens from the bottom. Slide the bottom lid out, lift the box away, and the pieces are left on the board in the starting position.
+[![HTML5](https://img.shields.io/badge/HTML5-E34F26.svg?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
+[![CSS3](https://img.shields.io/badge/CSS3-1572B6.svg?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E.svg?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 
+A sliding-lid box with a slotted divider grid model using Three.js
+
+</div>
+
+> [!NOTE]
+> Try it now!: [https://marfullsen.github.io/next-move/](https://marfullsen.github.io/chess-box/)
+
+## About
+
+A 3D concept for packing a full chess set in two protective boxes, one for the white pieces and one for the black. Each box is closed on top and opens from the bottom. Slide the bottom lid out, lift the box away, and the pieces are left on the board in the starting position.
+<div align="center">
+  <a href="https://marfullsen.github.io/chess-box/" rel="noopener">
+    <img src="./docs/img/demo_chess_box.gif" alt="demo" width="550">
+  </a>
+</div>
 Built for a FIDE standard vinyl set: 18 in board, 2.25 in squares, 3.75 in king.
 
 **Live model:** <https://marfullsen.github.io/chess-box/>
@@ -58,4 +79,18 @@ One self-contained HTML file using three.js r128 and OrbitControls, loaded from 
 
 ## Files
 
-- `chess-lift.html`: the 3D model and animation.
+- `index.html`: the 3D model and animation.
+
+## Screenshots
+
+### Closed boxes
+
+<div align="center">
+    <img src="./docs/img/closed_boxes.png" alt="Closed Boxes" width="600">
+</div>
+
+### Opened boxes
+
+<div align="center">
+    <img src="./docs/img/opened_boxes.png" alt="Opened Boxes" width="600">
+</div>
